@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 4: Model domeny, admin, widoki, routing | Projektowanie aplikacji webowych</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reset.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/theme/white.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/github.css">
+  <link rel="stylesheet" href="assets/course.css">
+</head>
+<body>
+<div class="course-footer">Projektowanie aplikacji webowych · Lab 4</div>
+<div class="reveal"><div class="slides">
+
+<section>
+  <h1>Lab 4</h1>
+  <h3>Model domeny, admin, widoki i routing</h3>
+  <p>ForeignKey · <code>manage.py seed</code> · ModelAdmin · <code>urls.py</code> · widoki i szablony</p>
+  <p class="small">Projektowanie aplikacji webowych · SWPS 2026/27</p>
+</section>
+
+<section>
+  <h2>Gdzie jesteśmy?</h2>
+  <div class="card">✅ Lab 3: projekt <code>config</code> + aplikacja <code>booking</code> + 2 modele (<code>Specialization</code>, <code>Specialist</code>)</div>
+  <div class="card fragment">🎯 Dziś:
+    <strong>1.</strong> pełny model domeny (4 modele + <code>seed</code>) →
+    <strong>2.</strong> rozbudowany <code>/admin/</code> →
+    <strong>3.</strong> pierwsze strony WWW (<code>urls.py</code> + <code>views.py</code> + szablony)
+  </div>
+</section>
+
+<!-- ===================== CZĘŚĆ 1 ===================== -->
+<section>
+  <section data-background-color="#1f2a44">
+    <h2 style="color:white">Część 1</h2>
+    <h3 style="color:#cfc3ef">Pełny model domeny i komenda <code>seed</code></h3>
+  </section>
+
+  <section>
+    <h2>Dwa rodzaje relacji w naszej domenie</h2>
+    <div class="cols">
+      <div class="card">
+        <strong>Wiele-do-wielu (<code>ManyToManyField</code>)</strong><br>
+        <span class="small">poznane na Lab 3</span>
+        <hr>
+        <code>Specialization</code> ↔ <code>Specialist</code><br>
+        <span class="small">Specjalista ma wiele specjalizacji, specjalizacja ma wielu specjalistów</span>
+      </div>
+      <div class="card">
+        <strong>Jeden-do-wielu (<code>ForeignKey</code>)</strong><br>
+        <span class="small">nowość dziś!</span>
+        <hr>
+        1 <code>Specialist</code> → N <code>Appointment</code><br>
+        1 <code>Specialist</code> → N <code>Review</code><br>
+        <span class="small">Klucz obcy dopisujemy po stronie „wielu”</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Model <code>Appointment</code> (termin / wizyta)</h2>
+<pre><code class="language-python" data-trim data-line-numbers="1-6|8-16|18-24">
+class Appointment(models.Model):
+    STATUS_CHOICES = [
+        ("free", "Wolny"),
+        ("booked", "Zarezerwowany"),
+        ("cancelled", "Odwołany"),
+    ]
+
+    specialist = models.ForeignKey(
+        Specialist, on_delete=models.CASCADE, related_name="appointments"
+    )
+    starts_at = models.DateTimeField()
+    patient_name = models.CharField(max_length=100, blank=True)
+    patient_email = models.EmailField(blank=True)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="free")
+
+    @property
+    def is_free(self) -> bool:
+        return self.status == "free"
+
+    def __str__(self) -> str:
+        termin = self.starts_at.strftime("%Y-%m-%d %H:%M")
+        return f"{self.specialist} – {termin} ({self.get_status_display()})"
+</code></pre>
+  </section>
+
+  <section>
+    <h2>Model <code>Review</code> (opinia) i migracja</h2>
+<pre><code class="language-python" data-trim>
+class Review(models.Model):
+    specialist = models.ForeignKey(
+        Specialist, on_delete=models.CASCADE, related_name="reviews"
+    )
+    author_name = models.CharField(max_length=80)
+    rating = models.PositiveSmallIntegerField()
+    comment = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.specialist} – {self.rating}/5 ({self.author_name})"
+</code></pre>
+<pre class="fragment"><code class="language-bash" data-trim>
+python manage.py makemigrations
+python manage.py migrate
+</code></pre>
+  </section>
+
+  <section>
+    <h2>Po co komenda <code>python manage.py seed</code>?</h2>
+    <div class="card">
+      Plik <code>db.sqlite3</code> jest w <code>.gitignore</code>.<br>
+      Na nowym komputerze baza po <code>migrate</code> jest pusta.
+    </div>
+    <div class="card check fragment">
+      Własna komenda w <code>booking/management/commands/seed.py</code> jednym poleceniem tworzy 4 specjalizacje, 4 specjalistów, 12 terminów i 5 opinii!
+    </div>
+<pre class="fragment"><code class="language-bash" data-trim>
+python manage.py seed
+# Gotowe! Załadowano: 4 specjalizacje, 4 specjalistów, 12 terminów i 5 opinii.
+</code></pre>
+  </section>
+</section>
+
+<!-- ===================== CZĘŚĆ 2 ===================== -->
+<section>
+  <section data-background-color="#1f2a44">
+    <h2 style="color:white">Część 2</h2>
+    <h3 style="color:#cfc3ef">Tuning panelu <code>/admin/</code></h3>
+  </section>
+
+  <section>
+    <h2>Od jednej kolumny do wygodnego panelu</h2>
+    <table>
+      <tr><th>Opcja w <code>ModelAdmin</code></th><th>Co daje w <code>/admin/</code>?</th></tr>
+      <tr><td><code>list_display = [...]</code></td><td>wiele kolumn w tabeli obiektów</td></tr>
+      <tr><td><code>list_filter = [...]</code></td><td>pasek boczny z filtrami</td></tr>
+      <tr><td><code>search_fields = [...]</code></td><td>wyszukiwarka tekstowa (także po relacji: <code>specialist__last_name</code>)</td></tr>
+      <tr><td><code>filter_horizontal = [...]</code></td><td>dwukolumnowy wybór dla relacji wiele-do-wielu</td></tr>
+      <tr><td><code>inlines = [...]</code></td><td>edycja powiązanych terminów i opinii bezpośrednio na karcie specjalisty!</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2><code>booking/admin.py</code></h2>
+<pre><code class="language-python" data-trim data-line-numbers="1-9|12-18|21-25">
+class AppointmentInline(admin.TabularInline):
+    model = Appointment
+    extra = 1
+
+
+class ReviewInline(admin.TabularInline):
+    model = Review
+    extra = 0
+
+
+@admin.register(Specialist)
+class SpecialistAdmin(admin.ModelAdmin):
+    list_display = ["first_name", "last_name", "mode", "price"]
+    list_filter = ["mode", "specializations"]
+    search_fields = ["first_name", "last_name", "bio"]
+    filter_horizontal = ["specializations"]
+    inlines = [AppointmentInline, ReviewInline]
+
+
+@admin.register(Appointment)
+class AppointmentAdmin(admin.ModelAdmin):
+    list_display = ["specialist", "starts_at", "status", "patient_name"]
+    list_filter = ["status", "specialist"]
+    search_fields = ["patient_name", "patient_email", "specialist__last_name"]
+</code></pre>
+  </section>
+</section>
+
+<!-- ===================== CZĘŚĆ 3 ===================== -->
+<section>
+  <section data-background-color="#1f2a44">
+    <h2 style="color:white">Część 3</h2>
+    <h3 style="color:#cfc3ef">Widoki, routing <code>urls.py</code> i pierwsze szablony</h3>
+  </section>
+
+  <section>
+    <h2>Ścieżka żądania w Django</h2>
+    <div class="cols" style="align-items:center">
+      <div class="card">🌐 <code>GET /specialists/1/</code></div>
+      <div>→</div>
+      <div class="card">🗺️ <code>config/urls.py</code><br>→ <code>booking/urls.py</code></div>
+      <div>→</div>
+      <div class="card">🐍 <code>views.py</code><br><span class="small">ORM + <code>render()</code></span></div>
+      <div>→</div>
+      <div class="card">📄 Szablon <code>.html</code></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Widoki w <code>booking/views.py</code></h2>
+<pre><code class="language-python" data-trim data-line-numbers="1-12|15-26">
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, render
+from .models import Specialist
+
+
+def specialist_list(request: HttpRequest) -> HttpResponse:
+    specialists = Specialist.objects.prefetch_related("specializations").all()
+    return render(
+        request,
+        "booking/specialist_list.html",
+        {"specialists": specialists},
+    )
+
+
+def specialist_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    specialist = get_object_or_404(Specialist, pk=pk)
+    free_appointments = specialist.appointments.filter(status="free").order_by("starts_at")
+    reviews = specialist.reviews.order_by("-created_at")
+    return render(
+        request,
+        "booking/specialist_detail.html",
+        {
+            "specialist": specialist,
+            "free_appointments": free_appointments,
+            "reviews": reviews,
+        },
+    )
+</code></pre>
+  </section>
+
+  <section>
+    <h2>Szablony HTML: <code>{{ zmienna }}</code> i <code>{% instrukcja %}</code></h2>
+    <p class="small">Plik: <code>booking/templates/booking/specialist_list.html</code></p>
+<pre><code class="language-html" data-trim>
+&lt;h1&gt;Nasi specjaliści&lt;/h1&gt;
+&lt;ul&gt;
+  {% for specialist in specialists %}
+    &lt;li&gt;
+      &lt;a href="{% url 'booking:specialist_detail' specialist.pk %}"&gt;
+        &lt;strong&gt;{{ specialist.first_name }} {{ specialist.last_name }}&lt;/strong&gt;
+      &lt;/a&gt;
+      — {{ specialist.get_mode_display }}, {{ specialist.price }} zł
+    &lt;/li&gt;
+  {% empty %}
+    &lt;li&gt;Brak specjalistów w bazie.&lt;/li&gt;
+  {% endfor %}
+&lt;/ul&gt;
+</code></pre>
+    <div class="card warn fragment small">⚠️ Zwróć uwagę na podwójny podfolder: <code>booking/templates/booking/*.html</code>!</div>
+  </section>
+
+  <section>
+    <h2>Routing: <code>booking/urls.py</code> i <code>config/urls.py</code></h2>
+    <div class="cols">
+      <div>
+        <p class="small"><code>booking/urls.py</code></p>
+<pre><code class="language-python" data-trim>
+from django.urls import path
+from . import views
+
+app_name = "booking"
+
+urlpatterns = [
+    path("", views.specialist_list,
+         name="specialist_list"),
+    path("specialists/<int:pk>/",
+         views.specialist_detail,
+         name="specialist_detail"),
+]
+</code></pre>
+      </div>
+      <div>
+        <p class="small"><code>config/urls.py</code></p>
+<pre><code class="language-python" data-trim>
+from django.contrib import admin
+from django.urls import include, path
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("", include("booking.urls")),
+]
+</code></pre>
+      </div>
+    </div>
+    <div class="card check fragment small">
+      Sprawdź: <code>http://127.0.0.1:8000/</code> → kliknij specjalistę → <code>/specialists/1/</code> · A dla <code>/specialists/999/</code> dostajesz <strong>404</strong>!
+    </div>
+  </section>
+</section>
+
+<section>
+  <h2>Podsumowanie Lab 4</h2>
+  <ul>
+    <li>✅ pełny model domeny: 4 modele (<code>ManyToManyField</code> + <code>ForeignKey</code>)</li>
+    <li>✅ własna komenda <code>python manage.py seed</code></li>
+    <li>✅ rozbudowany <code>/admin/</code> (kolumny, filtry, wyszukiwarka, <code>TabularInline</code>)</li>
+    <li>✅ pierwsze widoki, routing <code>urls.py</code> i szablony HTML</li>
+  </ul>
+  <div class="card">📚 Zadania: <code>labs/lab-04/zadania.md</code><br>🎯 Część B: min. 4 modele, skonfigurowany <code>/admin/</code> i 2 pierwsze widoki we <strong>własnym projekcie</strong></div>
+</section>
+
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/notes/notes.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/highlight.js"></script>
+<script>
+  Reveal.initialize({
+    hash: true,
+    slideNumber: 'c/t',
+    width: 1280,
+    height: 760,
+    plugins: [RevealHighlight, RevealNotes]
+  });
+</script>
+</body>
+</html>
