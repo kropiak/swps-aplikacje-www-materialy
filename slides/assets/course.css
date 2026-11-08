@@ -10,6 +10,9 @@
 .reveal h1 { color: var(--accent); }
 .reveal pre { width: 100%; font-size: 0.6em; box-shadow: none; }
 .reveal pre code { max-height: 560px; padding: 14px; border-radius: 8px; }
+/* Ukryj poprzednie warstwy kodu tworzone przez data-line-numbers="...|...",
+   aby przy przewijaniu suwaka nie prześwitywała druga kopia pod spodem */
+.reveal pre > code:has(~ code.fragment.visible) { visibility: hidden; }
 .reveal code:not(pre code) { background: #f1f0f7; padding: 0 6px; border-radius: 4px; color: #4a2c8a; }
 .reveal table { font-size: 0.65em; }
 .reveal blockquote { width: 90%; font-size: 0.8em; background: #f6f4fb; border-left: 6px solid var(--accent); box-shadow: none; padding: 12px 20px; }
