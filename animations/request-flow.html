@@ -1,0 +1,1394 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Przepływ żądania w Django (Lab 4–6) | Projektowanie aplikacji webowych</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #1f2a44;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #6a3fb5;
+      --accent-soft: #f3effb;
+      --blue: #0b6bcb;
+      --blue-soft: #e8f3ff;
+      --green: #15803d;
+      --green-soft: #ecfdf3;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --red: #b91c1c;
+      --red-soft: #fef2f2;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 20px 18px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .title-block h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      color: var(--accent);
+    }
+
+    .title-block p {
+      margin: 2px 0 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .back-link {
+      font-size: 0.88rem;
+      color: var(--blue);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .back-link:hover { text-decoration: underline; }
+
+    /* Zakładki labów */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(106, 63, 181, 0.25);
+    }
+
+    /* Warianty sceny */
+    .variants {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      min-height: 32px;
+    }
+
+    .variants-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .variant-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .variant-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Główna karta sceny */
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      overflow: hidden;
+    }
+
+    /* Pasek adresu przeglądarki / klienta */
+    .address-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: #f1f5f9;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.86rem;
+    }
+
+    .dots {
+      display: flex;
+      gap: 5px;
+      margin-right: 4px;
+    }
+    .dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #cbd5e1;
+    }
+
+    .method-pill, .status-pill {
+      padding: 2px 9px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 0.78rem;
+      letter-spacing: 0.02em;
+    }
+
+    .method-GET { background: var(--blue-soft); color: var(--blue); }
+    .method-POST { background: var(--accent-soft); color: var(--accent); }
+    .method-PATCH { background: var(--amber-soft); color: var(--amber); }
+
+    .url-box {
+      flex: 1;
+      min-width: 200px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84rem;
+      color: var(--ink);
+    }
+
+    .status-idle { background: #e2e8f0; color: #475569; }
+    .status-200 { background: var(--green-soft); color: var(--green); }
+    .status-302 { background: var(--amber-soft); color: var(--amber); }
+    .status-400, .status-404 { background: var(--red-soft); color: var(--red); }
+
+    /* Diagram SVG */
+    .diagram-wrap {
+      padding: 12px 12px 4px;
+      background: radial-gradient(circle at 50% 0%, #faf8ff 0%, #ffffff 70%);
+    }
+
+    svg#flowSvg {
+      width: 100%;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+
+    .edge {
+      fill: none;
+      stroke: #cbd5e1;
+      stroke-width: 3;
+      stroke-linecap: round;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+
+    .edge.dashed { stroke-dasharray: 7 6; }
+
+    .edge.active {
+      stroke: var(--accent);
+      stroke-width: 4;
+    }
+
+    .edge.active-green { stroke: #16a34a; stroke-width: 4; }
+    .edge.active-amber { stroke: #d97706; stroke-width: 4; }
+    .edge.active-red { stroke: #dc2626; stroke-width: 4; }
+
+    .node-rect {
+      fill: #ffffff;
+      stroke: #cbd5e1;
+      stroke-width: 2;
+      rx: 14;
+      ry: 14;
+      transition: all 0.25s ease;
+    }
+
+    .node.active .node-rect {
+      fill: #faf7ff;
+      stroke: var(--accent);
+      stroke-width: 3.5;
+      filter: drop-shadow(0 4px 10px rgba(106, 63, 181, 0.22));
+    }
+
+    .node.active-green .node-rect {
+      fill: var(--green-soft);
+      stroke: #16a34a;
+      stroke-width: 3.5;
+      filter: drop-shadow(0 4px 10px rgba(22, 163, 74, 0.2));
+    }
+
+    .node.active-amber .node-rect {
+      fill: var(--amber-soft);
+      stroke: #d97706;
+      stroke-width: 3.5;
+      filter: drop-shadow(0 4px 10px rgba(217, 119, 6, 0.2));
+    }
+
+    .node.active-red .node-rect {
+      fill: var(--red-soft);
+      stroke: #dc2626;
+      stroke-width: 3.5;
+      filter: drop-shadow(0 4px 10px rgba(220, 38, 38, 0.2));
+    }
+
+    .node.dimmed { opacity: 0.42; }
+
+    .node-title {
+      font-size: 14px;
+      font-weight: 700;
+      fill: var(--ink);
+    }
+
+    .node-sub {
+      font-size: 11.5px;
+      fill: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .node-icon { font-size: 18px; }
+
+    /* Pakiet animowany */
+    #packet {
+      transition: opacity 0.2s ease;
+    }
+
+    /* Pasek sterowania */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: #f8fafc;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .ctrl-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .ctrl-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .ctrl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .ctrl-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .ctrl-btn.primary:hover { background: #59329c; color: #fff; }
+
+    .step-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .step-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: none;
+      background: #cbd5e1;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .step-dot.done { background: #b8a3e0; }
+    .step-dot.current { background: var(--accent); transform: scale(1.25); }
+
+    .step-counter {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-left: 6px;
+    }
+
+    /* Panel wyjaśnień i kodu */
+    .details-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    @media (max-width: 820px) {
+      .details-grid { grid-template-columns: 1fr; }
+    }
+
+    .info-card, .code-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+
+    .step-badge {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    .info-card h2 {
+      margin: 0 0 8px;
+      font-size: 1.15rem;
+      color: var(--ink);
+    }
+
+    .info-card p {
+      margin: 0 0 12px;
+      font-size: 0.94rem;
+      color: #334155;
+    }
+
+    .tip-box {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      color: #3b2266;
+    }
+
+    .code-card {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-color: #1e293b;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .code-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #1e293b;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .code-card pre {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .kbd-hint {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    kbd {
+      background: #e2e8f0;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.78rem;
+      color: var(--ink);
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title-block">
+      <h1>Przepływ żądania przez aplikację Django</h1>
+      <p>Interaktywna animacja dla aplikacji <strong>Konsultacje</strong> · SWPS · Lab 4, 5 i 6</p>
+    </div>
+    <a class="back-link" href="../index.html">← Powrót do spisu slajdów</a>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Wybór laboratorium">
+    <button class="tab-btn active" data-scene="lab4">Lab 4: GET i MVT (HTML)</button>
+    <button class="tab-btn" data-scene="lab5">Lab 5: Formularz POST + Redirect</button>
+    <button class="tab-btn" data-scene="lab6">Lab 6: REST API (JSON i PATCH)</button>
+  </div>
+
+  <div class="variants" id="variantsBar"></div>
+
+  <section class="stage-card">
+    <div class="address-bar">
+      <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      <span id="methodPill" class="method-pill method-GET">GET</span>
+      <div id="urlBox" class="url-box">http://127.0.0.1:8000/specialists/1/</div>
+      <span id="statusPill" class="status-pill status-idle">oczekuje…</span>
+    </div>
+
+    <div class="diagram-wrap">
+      <svg id="flowSvg" viewBox="0 0 960 355" role="img" aria-label="Diagram przepływu żądania przez aplikację Django">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"></path>
+          </marker>
+        </defs>
+
+        <!-- Połączenia (krawędzie) -->
+        <path id="edge-client-urls" class="edge" d="M 195 162 C 235 120, 250 92, 275 92" marker-end="url(#arrow)"/>
+        <path id="edge-urls-view" class="edge" d="M 445 92 L 505 92" marker-end="url(#arrow)"/>
+        <path id="edge-view-db" class="edge" d="M 675 92 C 725 92, 745 125, 765 160" marker-end="url(#arrow)"/>
+        <path id="edge-db-view" class="edge" d="M 765 186 C 720 186, 675 155, 645 130" marker-end="url(#arrow)"/>
+        <path id="edge-view-render" class="edge" d="M 575 130 C 565 190, 540 225, 520 248" marker-end="url(#arrow)"/>
+        <path id="edge-render-client" class="edge" d="M 390 285 C 295 285, 225 255, 175 218" marker-end="url(#arrow)"/>
+        <!-- Bezpośredni powrót z widoku do klienta (np. 302 Redirect, 400 błąd formularza, 404) -->
+        <path id="edge-view-client" class="edge dashed" d="M 520 128 C 405 185, 290 190, 200 185" marker-end="url(#arrow)"/>
+
+        <!-- Stacja 1: Przeglądarka / Klient -->
+        <g id="node-client" class="node" transform="translate(25, 145)">
+          <rect class="node-rect" width="170" height="74"/>
+          <text class="node-icon" x="16" y="34">🌐</text>
+          <text id="lbl-client-title" class="node-title" x="44" y="33">Przeglądarka</text>
+          <text id="lbl-client-sub" class="node-sub" x="44" y="54">użytkownik / HTML</text>
+        </g>
+
+        <!-- Stacja 2: Routing -->
+        <g id="node-urls" class="node" transform="translate(275, 55)">
+          <rect class="node-rect" width="170" height="74"/>
+          <text class="node-icon" x="16" y="34">🧭</text>
+          <text id="lbl-urls-title" class="node-title" x="44" y="33">Routing</text>
+          <text id="lbl-urls-sub" class="node-sub" x="44" y="54">booking/urls.py</text>
+        </g>
+
+        <!-- Stacja 3: Widok (+ CSRF / Form) -->
+        <g id="node-view" class="node" transform="translate(505, 55)">
+          <rect class="node-rect" width="175" height="74"/>
+          <text class="node-icon" x="16" y="34">⚙️</text>
+          <text id="lbl-view-title" class="node-title" x="44" y="33">Widok</text>
+          <text id="lbl-view-sub" class="node-sub" x="44" y="54">booking/views.py</text>
+        </g>
+
+        <!-- Stacja 4: ORM i Baza danych -->
+        <g id="node-db" class="node" transform="translate(765, 145)">
+          <rect class="node-rect" width="170" height="74"/>
+          <text class="node-icon" x="16" y="34">🗄️</text>
+          <text class="node-title" x="44" y="33">ORM i Baza</text>
+          <text class="node-sub" x="44" y="54">db.sqlite3</text>
+        </g>
+
+        <!-- Stacja 5: Szablon HTML / Serializer JSON -->
+        <g id="node-render" class="node" transform="translate(390, 248)">
+          <rect class="node-rect" width="185" height="74"/>
+          <text id="lbl-render-icon" class="node-icon" x="16" y="34">🎨</text>
+          <text id="lbl-render-title" class="node-title" x="44" y="33">Szablon HTML</text>
+          <text id="lbl-render-sub" class="node-sub" x="44" y="54">templates/booking/</text>
+        </g>
+
+        <!-- Animowany pakiet -->
+        <g id="packet" transform="translate(110, 182)" opacity="0">
+          <rect id="packetRect" x="-44" y="-14" width="88" height="28" rx="14" fill="#6a3fb5"/>
+          <text id="packetText" x="0" y="4" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700" font-family="ui-monospace, Consolas, monospace">GET</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="controls">
+      <div class="btn-group">
+        <button id="prevBtn" class="ctrl-btn">⏮ Wstecz</button>
+        <button id="playBtn" class="ctrl-btn primary">▶ Odtwórz</button>
+        <button id="nextBtn" class="ctrl-btn">⏭ Dalej</button>
+        <button id="resetBtn" class="ctrl-btn">↺ Reset</button>
+      </div>
+      <div style="display:flex; align-items:center;">
+        <div id="stepDots" class="step-dots"></div>
+        <span id="stepCounter" class="step-counter">Krok 1 z 6</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="details-grid">
+    <div class="info-card">
+      <span id="stepBadge" class="step-badge">Krok 1</span>
+      <h2 id="stepTitle">Tytuł kroku</h2>
+      <p id="stepDesc">Opis kroku.</p>
+      <div id="stepTip" class="tip-box">Wskazówka dydaktyczna.</div>
+    </div>
+
+    <div class="code-card">
+      <div class="code-header">
+        <span id="codeFile">booking/views.py</span>
+        <span id="codeTag">Django</span>
+      </div>
+      <pre id="codeBody"></pre>
+    </div>
+  </section>
+
+  <p class="kbd-hint">
+    Skróty na wykładzie: <kbd>←</kbd> poprzedni krok · <kbd>→</kbd> następny krok · <kbd>Spacja</kbd> odtwórz / pauza
+  </p>
+</div>
+
+<script>
+const SCENES = {
+  lab4: {
+    labels: {
+      clientTitle: "Przeglądarka",
+      clientSub: "użytkownik / HTML",
+      urlsTitle: "Routing",
+      urlsSub: "booking/urls.py",
+      viewTitle: "Widok",
+      viewSub: "booking/views.py",
+      renderIcon: "🎨",
+      renderTitle: "Szablon HTML",
+      renderSub: "specialist_detail.html"
+    },
+    variants: [
+      {
+        id: "get_detail",
+        label: "GET /specialists/1/ (profil specjalisty)",
+        steps: [
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/specialists/1/",
+            status: "wysyłanie…",
+            statusClass: "status-idle",
+            activeNode: "client",
+            nodeTone: "active",
+            edge: "edge-client-urls",
+            packet: { text: "GET /1/", color: "#0b6bcb" },
+            title: "1. Wpisanie adresu w przeglądarce",
+            desc: "Student lub pacjent klika link albo wpisuje adres specjalisty o numerze 1. Przeglądarka wysyła żądanie HTTP GET do serwera Django.",
+            tip: "GET służy wyłącznie do ODCZYTU danych — nic nie zmienia w bazie.",
+            codeFile: "Żądanie HTTP (przeglądarka → serwer)",
+            codeTag: "HTTP",
+            code: "GET /specialists/1/ HTTP/1.1\nHost: 127.0.0.1:8000\nAccept: text/html"
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/specialists/1/",
+            status: "routing…",
+            statusClass: "status-idle",
+            activeNode: "urls",
+            nodeTone: "active",
+            edge: "edge-urls-view",
+            packet: { text: "pk = 1", color: "#6a3fb5" },
+            title: "2. Routing dopasowuje adres (urls.py)",
+            desc: "Django sprawdza listę ścieżek w config/urls.py i booking/urls.py. Wzorzec specialists/<int:pk>/ pasuje i wyciąga liczbę pk = 1.",
+            tip: "urls.py działa jak recepcja — odczytuje adres i kieruje sprawę do właściwej funkcji w views.py.",
+            codeFile: "booking/urls.py",
+            codeTag: "Python",
+            code: 'path(\n    "specialists/<int:pk>/",\n    views.specialist_detail,\n    name="specialist_detail",\n)'
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/specialists/1/",
+            status: "przetwarzanie…",
+            statusClass: "status-idle",
+            activeNode: "view",
+            nodeTone: "active",
+            edge: "edge-view-db",
+            packet: { text: "ORM query", color: "#6a3fb5" },
+            title: "3. Widok wywołuje zapytania ORM",
+            desc: "Funkcja specialist_detail(request, pk=1) prosi modele Django o specjalistę o id=1, jego wolne terminy oraz opinie.",
+            tip: "get_object_or_404 automatycznie zwróci stronę błędu 404, jeśli specjalista o takim ID nie istnieje.",
+            codeFile: "booking/views.py",
+            codeTag: "Python",
+            code: 'def specialist_detail(request, pk: int):\n    specialist = get_object_or_404(Specialist, pk=pk)\n    free_appointments = specialist.appointments.filter(\n        status="free"\n    ).order_by("starts_at")'
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/specialists/1/",
+            status: "odczyt z DB…",
+            statusClass: "status-idle",
+            activeNode: "db",
+            nodeTone: "active",
+            edge: "edge-db-view",
+            packet: { text: "dr Nowak", color: "#15803d" },
+            title: "4. Baza danych zwraca rekordy",
+            desc: "ORM zamienia kod Pythona na zapytanie SQL do pliku db.sqlite3 i odsyła gotowe obiekty Pythona z powrotem do widoku.",
+            tip: "Nie musimy pisać ręcznego SQL-a — ORM tłumaczy .filter(...) na SELECT za nas.",
+            codeFile: "SQLite (db.sqlite3)",
+            codeTag: "SQL",
+            code: "SELECT * FROM booking_specialist WHERE id = 1;\n-- Wynik: dr Anna Nowak (Online, 180 zł)\n-- + 3 wolne terminy, 2 opinie"
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/specialists/1/",
+            status: "render HTML…",
+            statusClass: "status-idle",
+            activeNode: "render",
+            nodeTone: "active",
+            edge: "edge-view-render",
+            packet: { text: "context", color: "#6a3fb5" },
+            title: "5. Szablon wypełnia HTML danymi",
+            desc: "Funkcja render() przekazuje słownik z danymi (context) do pliku specialist_detail.html. Znaczniki {{ ... }} i {% for %} zamieniają się w czysty HTML.",
+            tip: "Przeglądarka nigdy nie widzi {{ specialist }} — dostaje gotowy tekst HTML wygenerowany na serwerze.",
+            codeFile: "booking/templates/booking/specialist_detail.html",
+            codeTag: "Django Template",
+            code: "<h1>{{ specialist.first_name }} {{ specialist.last_name }}</h1>\n{% for appointment in free_appointments %}\n  <li>{{ appointment.starts_at }}</li>\n{% endfor %}"
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/specialists/1/",
+            status: "200 OK",
+            statusClass: "status-200",
+            activeNode: "client",
+            nodeTone: "active-green",
+            edge: "edge-render-client",
+            packet: { text: "200 HTML", color: "#15803d" },
+            title: "6. Przeglądarka wyświetla gotową stronę",
+            desc: "Serwer odsyła odpowiedź z kodem 200 OK i gotowym kodem HTML. Przeglądarka rysuje profil dr Anny Nowak wraz z listą wolnych terminów.",
+            tip: "Cały ten cykl (MVT: Model–View–Template) trwa zazwyczaj kilkanaście milisekund!",
+            codeFile: "Odpowiedź HTTP (serwer → przeglądarka)",
+            codeTag: "HTTP 200",
+            code: "HTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\n\n<!doctype html>\n<h1>Anna Nowak</h1>..."
+          }
+        ]
+      }
+    ]
+  },
+
+  lab5: {
+    labels: {
+      clientTitle: "Przeglądarka",
+      clientSub: "formularz + Tailwind",
+      urlsTitle: "Routing",
+      urlsSub: "booking/urls.py",
+      viewTitle: "Widok + CSRF + Form",
+      viewSub: "views.py & forms.py",
+      renderIcon: "🎨",
+      renderTitle: "Szablon (base.html)",
+      renderSub: "dziedziczenie + messages"
+    },
+    variants: [
+      {
+        id: "post_success",
+        label: "Sukces: POST → 302 Redirect → GET",
+        steps: [
+          {
+            method: "POST",
+            url: "http://127.0.0.1:8000/appointments/3/book/",
+            status: "wysyłanie…",
+            statusClass: "status-idle",
+            activeNode: "client",
+            nodeTone: "active",
+            edge: "edge-client-urls",
+            packet: { text: "POST+CSRF", color: "#6a3fb5" },
+            title: "1. Wysłanie formularza rezerwacji (POST)",
+            desc: "Pacjent wpisuje imię, e-mail i klika «Potwierdź rezerwację». Przeglądarka wysyła żądanie POST z danymi formularza oraz ukrytym polem csrf_token.",
+            tip: "Wszystko, co zmienia stan bazy danych, MUSI być wysyłane metodą POST (nie GET).",
+            codeFile: "Żądanie HTTP POST",
+            codeTag: "HTTP",
+            code: "POST /appointments/3/book/ HTTP/1.1\n\ncsrfmiddlewaretoken=9f8a7b...\npatient_name=Jan+Kowalski\npatient_email=jan@example.com"
+          },
+          {
+            method: "POST",
+            url: "http://127.0.0.1:8000/appointments/3/book/",
+            status: "routing…",
+            statusClass: "status-idle",
+            activeNode: "urls",
+            nodeTone: "active",
+            edge: "edge-urls-view",
+            packet: { text: "pk = 3", color: "#6a3fb5" },
+            title: "2. Routing kieruje do book_appointment",
+            desc: "Ścieżka appointments/<int:pk>/book/ przekazuje żądanie POST oraz numer terminu pk = 3 do widoku book_appointment.",
+            tip: "Ten sam adres obsługuje najpierw GET (pokazanie pustego formularza), a potem POST (zapis danych).",
+            codeFile: "booking/urls.py",
+            codeTag: "Python",
+            code: 'path(\n    "appointments/<int:pk>/book/",\n    views.book_appointment,\n    name="book_appointment",\n)'
+          },
+          {
+            method: "POST",
+            url: "http://127.0.0.1:8000/appointments/3/book/",
+            status: "walidacja…",
+            statusClass: "status-idle",
+            activeNode: "view",
+            nodeTone: "active",
+            edge: "edge-view-db",
+            packet: { text: "UPDATE DB", color: "#15803d" },
+            title: "3. Weryfikacja CSRF i BookingForm.is_valid()",
+            desc: "Django najpierw sprawdza csrf_token (brak = 403 Forbidden!). Następnie BookingForm sprawdza poprawność e-maila i wymaganych pól. Wszystko poprawne ✅.",
+            tip: "form.save(commit=False) pozwala dopisać status = 'booked' w Pythonie przed zapisem w bazie.",
+            codeFile: "booking/views.py",
+            codeTag: "Python",
+            code: 'form = BookingForm(request.POST, instance=appointment)\nif form.is_valid():\n    booked = form.save(commit=False)\n    booked.status = "booked"\n    booked.save()'
+          },
+          {
+            method: "POST",
+            url: "http://127.0.0.1:8000/appointments/3/book/",
+            status: "zapisano w DB",
+            statusClass: "status-200",
+            activeNode: "db",
+            nodeTone: "active-green",
+            edge: "edge-db-view",
+            packet: { text: "OK", color: "#15803d" },
+            title: "4. Aktualizacja terminu w bazie danych",
+            desc: "SQLite zapisuje dane pacjenta i zmienia status terminu nr 3 z «free» na «booked». Od tej chwili nikt inny go nie zarezerwuje.",
+            tip: "W widoku dodajemy też komunikat messages.success(...), który poczeka w sesji na następne żądanie.",
+            codeFile: "SQLite (db.sqlite3)",
+            codeTag: "SQL",
+            code: "UPDATE booking_appointment\nSET patient_name = 'Jan Kowalski',\n    patient_email = 'jan@example.com',\n    status = 'booked'\nWHERE id = 3;"
+          },
+          {
+            method: "POST",
+            url: "http://127.0.0.1:8000/appointments/3/book/",
+            status: "302 Found",
+            statusClass: "status-302",
+            activeNode: "client",
+            nodeTone: "active-amber",
+            edge: "edge-view-client",
+            edgeTone: "active-amber",
+            packet: { text: "302 Redirect", color: "#b45309" },
+            title: "5. Przekierowanie 302 (Post / Redirect / Get)",
+            desc: "Zamiast zwracać stronę HTML w odpowiedzi na POST, serwer wysyła kod 302 Found z poleceniem: «przejdź na /specialists/1/».",
+            tip: "Dzięki wzorcowi Post/Redirect/Get wciśnięcie F5 (Odśwież) nie wyśle formularza drugi raz!",
+            codeFile: "Odpowiedź HTTP 302",
+            codeTag: "HTTP 302",
+            code: "HTTP/1.1 302 Found\nLocation: /specialists/1/\n\n# (w sesji czeka komunikat messages.success)"
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/specialists/1/",
+            status: "2. żądanie…",
+            statusClass: "status-idle",
+            activeNode: "render",
+            nodeTone: "active",
+            edge: "edge-view-render",
+            packet: { text: "base.html", color: "#6a3fb5" },
+            title: "6. Drugie żądanie GET + dziedziczenie base.html",
+            desc: "Przeglądarka automatycznie robi zwykły GET /specialists/1/. Szablon specialist_detail.html dziedziczy po base.html, wstawiając zielony pasek {% if messages %}.",
+            tip: "base.html zawiera wspólny pasek nawigacji, Tailwind CSS oraz miejsce na komunikaty — nie kopiujemy tego w każdym pliku!",
+            codeFile: "booking/templates/booking/base.html",
+            codeTag: "HTML + Tailwind",
+            code: '{% if messages %}\n  <div class="bg-emerald-50 text-emerald-800 px-4 py-3">\n    Wizyta u dr Anny Nowak została zarezerwowana!\n  </div>\n{% endif %}'
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/specialists/1/",
+            status: "200 OK",
+            statusClass: "status-200",
+            activeNode: "client",
+            nodeTone: "active-green",
+            edge: "edge-render-client",
+            edgeTone: "active-green",
+            packet: { text: "200 HTML", color: "#15803d" },
+            title: "7. Odświeżony profil z potwierdzeniem",
+            desc: "Pacjent widzi zielony komunikat potwierdzenia, a zarezerwowany termin zniknął z listy wolnych terminów.",
+            tip: "Komunikat z messages wyświetla się dokładnie raz — po odświeżeniu strony automatycznie znika.",
+            codeFile: "Widok w przeglądarce",
+            codeTag: "Efekt końcowy",
+            code: "✅ Wizyta u specjalisty Anna Nowak została zarezerwowana!\n\nWolne terminy: (termin nr 3 zniknął z listy)"
+          }
+        ]
+      },
+      {
+        id: "post_error",
+        label: "Błąd walidacji (pusty e-mail)",
+        steps: [
+          {
+            method: "POST",
+            url: "http://127.0.0.1:8000/appointments/3/book/",
+            status: "wysyłanie…",
+            statusClass: "status-idle",
+            activeNode: "client",
+            nodeTone: "active",
+            edge: "edge-client-urls",
+            packet: { text: "POST (błąd)", color: "#b91c1c" },
+            title: "1. Pacjent wysyła formularz bez adresu e-mail",
+            desc: "Użytkownik wpisuje imię, ale zostawia puste pole e-mail (lub wpisuje niepoprawny adres) i klika «Potwierdź rezerwację».",
+            tip: "Walidacja po stronie serwera (w Django) jest obowiązkowa — przeglądarkę można łatwo ominąć.",
+            codeFile: "Żądanie HTTP POST",
+            codeTag: "HTTP",
+            code: 'POST /appointments/3/book/ HTTP/1.1\n\npatient_name=Jan+Kowalski\npatient_email='
+          },
+          {
+            method: "POST",
+            url: "http://127.0.0.1:8000/appointments/3/book/",
+            status: "walidacja ❌",
+            statusClass: "status-400",
+            activeNode: "view",
+            nodeTone: "active-red",
+            edge: "edge-urls-view",
+            edgeTone: "active-red",
+            packet: { text: "is_valid=False", color: "#b91c1c" },
+            title: "2. BookingForm odrzuca błędne dane",
+            desc: "form.is_valid() zwraca False! Widok NIE dotyka bazy danych (db.sqlite3 pozostaje nietknięta) i przygotowuje błędy przy konkretnych polach.",
+            tip: "Zauważ na diagramie: pakiet w ogóle nie poszedł do bazy danych!",
+            codeFile: "booking/views.py",
+            codeTag: "Python",
+            code: 'form = BookingForm(request.POST, instance=appointment)\nif form.is_valid():  # False!\n    ...\n# Zwracamy ponownie formularz z form.errors:\nreturn render(request, "booking/book_appointment.html", {"form": form})'
+          },
+          {
+            method: "POST",
+            url: "http://127.0.0.1:8000/appointments/3/book/",
+            status: "200 (z błędami)",
+            statusClass: "status-400",
+            activeNode: "client",
+            nodeTone: "active-red",
+            edge: "edge-view-client",
+            edgeTone: "active-red",
+            packet: { text: "form.errors", color: "#b91c1c" },
+            title: "3. Powrót do formularza z czerwonym komunikatem",
+            desc: "Przeglądarka ponownie wyświetla formularz z zachowanym imieniem «Jan Kowalski» oraz czerwonym napisem «To pole jest wymagane.» pod polem e-mail.",
+            tip: "Brak przekierowania 302 pozwala zachować wpisane przez użytkownika pola, żeby nie musiał wypełniać wszystkiego od nowa.",
+            codeFile: "book_appointment.html",
+            codeTag: "HTML",
+            code: '{% if field.errors %}\n  <p class="mt-1 text-xs text-red-600">\n    To pole jest wymagane.\n  </p>\n{% endif %}'
+          }
+        ]
+      }
+    ]
+  },
+
+  lab6: {
+    labels: {
+      clientTitle: "Klient / Swagger",
+      clientSub: "/api/docs/ lub aplikacja",
+      urlsTitle: "Routing API",
+      urlsSub: "booking/api_urls.py",
+      viewTitle: "Widok DRF",
+      viewSub: "booking/api_views.py",
+      renderIcon: "📦",
+      renderTitle: "Serializer JSON",
+      renderSub: "booking/serializers.py"
+    },
+    variants: [
+      {
+        id: "api_get",
+        label: "Odczyt JSON (GET /api/specialists/?mode=online)",
+        steps: [
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/api/specialists/?mode=online",
+            status: "wysyłanie…",
+            statusClass: "status-idle",
+            activeNode: "client",
+            nodeTone: "active",
+            edge: "edge-client-urls",
+            packet: { text: "GET API", color: "#0b6bcb" },
+            title: "1. Klient (Swagger UI) pyta o dane JSON",
+            desc: "Zamiast strony HTML dla człowieka, klient (Swagger UI, aplikacja mobilna lub frontend JS) wysyła żądanie GET na adres /api/specialists/?mode=online.",
+            tip: "Przedrostek /api/ oddziela świat danych JSON od zwykłych stron HTML.",
+            codeFile: "Żądanie HTTP (Swagger UI → serwer)",
+            codeTag: "HTTP",
+            code: "GET /api/specialists/?mode=online HTTP/1.1\nAccept: application/json"
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/api/specialists/?mode=online",
+            status: "routing API…",
+            statusClass: "status-idle",
+            activeNode: "urls",
+            nodeTone: "active",
+            edge: "edge-urls-view",
+            packet: { text: "mode=online", color: "#6a3fb5" },
+            title: "2. Routing API przekazuje do SpecialistListAPIView",
+            desc: "config/urls.py kieruje wszystko pod /api/ do booking/api_urls.py, a ten uruchamia klasę SpecialistListAPIView.",
+            tip: "Ten sam projekt Django obsługuje jednocześnie zwykłą stronę i REST API — korzystają z jednej bazy!",
+            codeFile: "booking/api_urls.py",
+            codeTag: "Python",
+            code: 'path(\n    "specialists/",\n    api_views.SpecialistListAPIView.as_view(),\n    name="api_specialist_list",\n)'
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/api/specialists/?mode=online",
+            status: "filtr w DB…",
+            statusClass: "status-idle",
+            activeNode: "view",
+            nodeTone: "active",
+            edge: "edge-view-db",
+            packet: { text: "SELECT", color: "#6a3fb5" },
+            title: "3. Widok DRF filtruje bazę po ?mode=online",
+            desc: "Metoda get_queryset() odczytuje parametr mode z adresu URL i wysyła przez ORM zapytanie do db.sqlite3 o specjalistów pracujących online.",
+            tip: "ORM działa identycznie jak w Lab 4 i Lab 5 — zmienia się tylko format odpowiedzi.",
+            codeFile: "booking/api_views.py",
+            codeTag: "Python (DRF)",
+            code: 'mode = self.request.query_params.get("mode")\nif mode in {"online", "stacjonarnie", "hybrydowo"}:\n    queryset = queryset.filter(mode=mode)'
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/api/specialists/?mode=online",
+            status: "odczyt z DB…",
+            statusClass: "status-idle",
+            activeNode: "db",
+            nodeTone: "active-green",
+            edge: "edge-db-view",
+            edgeTone: "active-green",
+            packet: { text: "rekordy DB", color: "#15803d" },
+            title: "4. Baza SQLite zwraca pasujących specjalistów",
+            desc: "SQLite wykonuje zapytanie SELECT z warunkiem WHERE mode = 'online' i odsyła znalezione obiekty Specialist z powrotem do widoku DRF.",
+            tip: "Z bazy wracają obiekty Pythona — przeglądarka ani Swagger nie potrafią ich jeszcze bezpośrednio odczytać.",
+            codeFile: "SQLite (db.sqlite3)",
+            codeTag: "SQL",
+            code: "SELECT * FROM booking_specialist\nWHERE mode = 'online';\n-- Wynik: dr Anna Nowak, mgr Piotr Zieliński"
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/api/specialists/?mode=online",
+            status: "serializacja…",
+            statusClass: "status-idle",
+            activeNode: "render",
+            nodeTone: "active",
+            edge: "edge-view-render",
+            packet: { text: "to JSON", color: "#6a3fb5" },
+            title: "5. Serializer JSON zastępuje szablon HTML!",
+            desc: "Zwróć uwagę na dolny blok: zamiast szablonu HTML pracuje teraz SpecialistSerializer, który zamienia obiekty Pythona w ustrukturyzowany tekst JSON.",
+            tip: "Serializer pilnuje, które pola wychodzą na świat (np. w AppointmentSerializer ukrywamy patient_email).",
+            codeFile: "booking/serializers.py",
+            codeTag: "Python (DRF)",
+            code: 'class SpecialistSerializer(serializers.ModelSerializer):\n    mode_display = serializers.CharField(source="get_mode_display", read_only=True)\n    specializations = SpecializationSerializer(many=True, read_only=True)'
+          },
+          {
+            method: "GET",
+            url: "http://127.0.0.1:8000/api/specialists/?mode=online",
+            status: "200 OK (JSON)",
+            statusClass: "status-200",
+            activeNode: "client",
+            nodeTone: "active-green",
+            edge: "edge-render-client",
+            edgeTone: "active-green",
+            packet: { text: "200 JSON", color: "#15803d" },
+            title: "6. Czysty JSON wraca do klienta",
+            desc: "Serwer odsyła kod 200 OK i tablicę JSON z pasującymi specjalistami. Swagger UI (lub dowolna inna aplikacja) od razu może przetworzyć te dane.",
+            tip: "Brak znaczników <html> i CSS — same dane gotowe do użycia przez dowolny program.",
+            codeFile: "Odpowiedź JSON",
+            codeTag: "HTTP 200",
+            code: '[\n  {\n    "id": 1,\n    "first_name": "Anna",\n    "last_name": "Nowak",\n    "mode": "online",\n    "price": 180\n  }\n]'
+          }
+        ]
+      },
+      {
+        id: "api_patch",
+        label: "Rezerwacja (PATCH → 200 OK)",
+        steps: [
+          {
+            method: "PATCH",
+            url: "http://127.0.0.1:8000/api/appointments/3/book/",
+            status: "wysyłanie…",
+            statusClass: "status-idle",
+            activeNode: "client",
+            nodeTone: "active",
+            edge: "edge-client-urls",
+            packet: { text: "PATCH JSON", color: "#b45309" },
+            title: "1. Klient wysyła żądanie PATCH z JSON-em",
+            desc: "W Swagger UI (/api/docs/) klikamy «Try it out» na endpointcie rezerwacji i wysyłamy JSON z imieniem i e-mailem pacjenta.",
+            tip: "PATCH oznacza częściową aktualizację istniejącego zasobu (zmieniamy tylko wybrane pola terminu nr 3).",
+            codeFile: "Żądanie HTTP PATCH",
+            codeTag: "JSON",
+            code: 'PATCH /api/appointments/3/book/ HTTP/1.1\nContent-Type: application/json\n\n{\n  "patient_name": "Jan Kowalski",\n  "patient_email": "jan@example.com"\n}'
+          },
+          {
+            method: "PATCH",
+            url: "http://127.0.0.1:8000/api/appointments/3/book/",
+            status: "walidacja…",
+            statusClass: "status-idle",
+            activeNode: "view",
+            nodeTone: "active",
+            edge: "edge-urls-view",
+            packet: { text: "status=free?", color: "#b45309" },
+            title: "2. Sprawdzenie czy termin jest wolny + walidacja",
+            desc: "AppointmentBookAPIView szuka terminu nr 3 wyłącznie wśród wolnych (status='free'). Następnie AppointmentBookSerializer sprawdza wymagane pola.",
+            tip: "Jeśli brakuje e-maila lub jest niepoprawny, DRF automatycznie zwraca 400 Bad Request w JSON.",
+            codeFile: "booking/api_views.py",
+            codeTag: "Python (DRF)",
+            code: 'class AppointmentBookAPIView(generics.UpdateAPIView):\n    queryset = Appointment.objects.filter(status="free")\n    serializer_class = AppointmentBookSerializer\n    http_method_names = ["patch"]'
+          },
+          {
+            method: "PATCH",
+            url: "http://127.0.0.1:8000/api/appointments/3/book/",
+            status: "zapisano w DB",
+            statusClass: "status-200",
+            activeNode: "db",
+            nodeTone: "active-green",
+            edge: "edge-view-db",
+            edgeTone: "active-green",
+            packet: { text: "UPDATE", color: "#15803d" },
+            title: "3. Zapis status='booked' w bazie danych",
+            desc: "perform_update() ustawia status='booked' po stronie serwera i zapisuje termin w db.sqlite3. Zmiana jest od razu widoczna także na stronie HTML!",
+            tip: "Klient nie może sam przesłać statusu — decyduje o tym serwer w perform_update().",
+            codeFile: "booking/api_views.py",
+            codeTag: "Python",
+            code: 'def perform_update(self, serializer):\n    serializer.save(status="booked")'
+          },
+          {
+            method: "PATCH",
+            url: "http://127.0.0.1:8000/api/appointments/3/book/",
+            status: "200 OK (JSON)",
+            statusClass: "status-200",
+            activeNode: "client",
+            nodeTone: "active-green",
+            edge: "edge-render-client",
+            edgeTone: "active-green",
+            packet: { text: "200 JSON", color: "#15803d" },
+            title: "4. Zaktualizowany termin wraca jako JSON",
+            desc: "W odróżnieniu od formularza HTML (Lab 5), w REST API nie robimy przekierowania 302 — odsyłamy od razu kod 200 OK i zaktualizowany obiekt JSON.",
+            tip: "Przełącz teraz wariant na «Podwójna rezerwacja (404)», żeby zobaczyć co się stanie przy drugiej próbie!",
+            codeFile: "Odpowiedź JSON",
+            codeTag: "HTTP 200",
+            code: '{\n  "id": 3,\n  "specialist": 1,\n  "status": "booked",\n  "patient_name": "Jan Kowalski"\n}'
+          }
+        ]
+      },
+      {
+        id: "api_404",
+        label: "Podwójna rezerwacja (404 Not Found)",
+        steps: [
+          {
+            method: "PATCH",
+            url: "http://127.0.0.1:8000/api/appointments/3/book/",
+            status: "ponowna próba…",
+            statusClass: "status-idle",
+            activeNode: "client",
+            nodeTone: "active",
+            edge: "edge-client-urls",
+            packet: { text: "PATCH #3", color: "#b91c1c" },
+            title: "1. Druga osoba próbuje zarezerwować termin nr 3",
+            desc: "Ktoś wysyła ponowne żądanie PATCH na ten sam termin nr 3, który chwilę wcześniej został już zajęty (ma status 'booked').",
+            tip: "Dobre API musi chronić integralność danych niezależnie od tego, co wyśle klient.",
+            codeFile: "Żądanie HTTP PATCH",
+            codeTag: "JSON",
+            code: 'PATCH /api/appointments/3/book/ HTTP/1.1\n\n{\n  "patient_name": "Anna Druga",\n  "patient_email": "anna@example.com"\n}'
+          },
+          {
+            method: "PATCH",
+            url: "http://127.0.0.1:8000/api/appointments/3/book/",
+            status: "brak wolnego!",
+            statusClass: "status-404",
+            activeNode: "view",
+            nodeTone: "active-red",
+            edge: "edge-urls-view",
+            edgeTone: "active-red",
+            packet: { text: "nie znaleziono", color: "#b91c1c" },
+            title: "2. Queryset status='free' blokuje termin nr 3",
+            desc: "Widok szuka terminu nr 3 wyłącznie wśród wolnych (Appointment.objects.filter(status='free')). Ponieważ termin nr 3 jest już 'booked', wynik jest pusty.",
+            tip: "Jedna linijka queryset = Appointment.objects.filter(status='free') załatwia ochronę przed nadpisaniem cudzej wizyty!",
+            codeFile: "booking/api_views.py",
+            codeTag: "Python",
+            code: '# Termin id=3 ma status="booked",\n# więc nie istnieje w tym zbiorze:\nqueryset = Appointment.objects.filter(status="free")'
+          },
+          {
+            method: "PATCH",
+            url: "http://127.0.0.1:8000/api/appointments/3/book/",
+            status: "404 Not Found",
+            statusClass: "status-404",
+            activeNode: "client",
+            nodeTone: "active-red",
+            edge: "edge-view-client",
+            edgeTone: "active-red",
+            packet: { text: "404 JSON", color: "#b91c1c" },
+            title: "3. Serwer odsyła 404 Not Found (JSON)",
+            desc: "Baza danych nie została zmodyfikowana, pierwotna rezerwacja Jana Kowalskiego jest bezpieczna, a drugi klient dostaje czytelny kod 404.",
+            tip: "Kody HTTP (200, 400, 404) pozwalają aplikacji klienckiej od razu wiedzieć, czy operacja się udała.",
+            codeFile: "Odpowiedź JSON",
+            codeTag: "HTTP 404",
+            code: 'HTTP/1.1 404 Not Found\nContent-Type: application/json\n\n{\n  "detail": "Nie znaleziono."\n}'
+          }
+        ]
+      }
+    ]
+  }
+};
+
+let currentSceneKey = "lab4";
+let currentVariantIdx = 0;
+let currentStepIdx = 0;
+let playTimer = null;
+let animFrame = null;
+
+const el = {
+  tabs: document.querySelectorAll(".tab-btn"),
+  variantsBar: document.getElementById("variantsBar"),
+  methodPill: document.getElementById("methodPill"),
+  urlBox: document.getElementById("urlBox"),
+  statusPill: document.getElementById("statusPill"),
+  stepDots: document.getElementById("stepDots"),
+  stepCounter: document.getElementById("stepCounter"),
+  stepBadge: document.getElementById("stepBadge"),
+  stepTitle: document.getElementById("stepTitle"),
+  stepDesc: document.getElementById("stepDesc"),
+  stepTip: document.getElementById("stepTip"),
+  codeFile: document.getElementById("codeFile"),
+  codeTag: document.getElementById("codeTag"),
+  codeBody: document.getElementById("codeBody"),
+  prevBtn: document.getElementById("prevBtn"),
+  playBtn: document.getElementById("playBtn"),
+  nextBtn: document.getElementById("nextBtn"),
+  resetBtn: document.getElementById("resetBtn"),
+  packet: document.getElementById("packet"),
+  packetRect: document.getElementById("packetRect"),
+  packetText: document.getElementById("packetText")
+};
+
+function getSteps() {
+  return SCENES[currentSceneKey].variants[currentVariantIdx].steps;
+}
+
+function stopPlayback() {
+  if (playTimer) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+  el.playBtn.textContent = "▶ Odtwórz";
+}
+
+function animatePacketAlong(edgeId, text, color) {
+  if (animFrame) cancelAnimationFrame(animFrame);
+  const path = document.getElementById(edgeId);
+  if (!path) {
+    el.packet.setAttribute("opacity", "0");
+    return;
+  }
+
+  el.packetText.textContent = text;
+  const width = Math.max(76, text.length * 7.6 + 22);
+  el.packetRect.setAttribute("width", width);
+  el.packetRect.setAttribute("x", -width / 2);
+  el.packetRect.setAttribute("fill", color || "#6a3fb5");
+  el.packet.setAttribute("opacity", "1");
+
+  const totalLen = path.getTotalLength();
+  const duration = 680;
+  const start = performance.now();
+
+  function tick(now) {
+    const t = Math.min(1, (now - start) / duration);
+    // easeInOutCubic
+    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const pt = path.getPointAtLength(eased * totalLen);
+    el.packet.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+    if (t < 1) {
+      animFrame = requestAnimationFrame(tick);
+    }
+  }
+  animFrame = requestAnimationFrame(tick);
+}
+
+function renderSceneLabels() {
+  const lbl = SCENES[currentSceneKey].labels;
+  document.getElementById("lbl-client-title").textContent = lbl.clientTitle;
+  document.getElementById("lbl-client-sub").textContent = lbl.clientSub;
+  document.getElementById("lbl-urls-title").textContent = lbl.urlsTitle;
+  document.getElementById("lbl-urls-sub").textContent = lbl.urlsSub;
+  document.getElementById("lbl-view-title").textContent = lbl.viewTitle;
+  document.getElementById("lbl-view-sub").textContent = lbl.viewSub;
+  document.getElementById("lbl-render-icon").textContent = lbl.renderIcon;
+  document.getElementById("lbl-render-title").textContent = lbl.renderTitle;
+  document.getElementById("lbl-render-sub").textContent = lbl.renderSub;
+}
+
+function renderVariants() {
+  const variants = SCENES[currentSceneKey].variants;
+  el.variantsBar.innerHTML = "";
+  const label = document.createElement("span");
+  label.className = "variants-label";
+  label.textContent = "Scenariusz:";
+  el.variantsBar.appendChild(label);
+
+  variants.forEach((v, idx) => {
+    const btn = document.createElement("button");
+    btn.className = "variant-btn" + (idx === currentVariantIdx ? " active" : "");
+    btn.textContent = v.label;
+    btn.addEventListener("click", () => {
+      stopPlayback();
+      currentVariantIdx = idx;
+      currentStepIdx = 0;
+      renderVariants();
+      renderStep();
+    });
+    el.variantsBar.appendChild(btn);
+  });
+}
+
+function renderStep() {
+  const steps = getSteps();
+  const step = steps[currentStepIdx];
+
+  // Pasek adresu
+  el.methodPill.textContent = step.method;
+  el.methodPill.className = "method-pill method-" + step.method;
+  el.urlBox.textContent = step.url;
+  el.statusPill.textContent = step.status;
+  el.statusPill.className = "status-pill " + step.statusClass;
+
+  // Reset wszystkich krawędzi i węzłów
+  document.querySelectorAll(".edge").forEach(e => {
+    e.classList.remove("active", "active-green", "active-amber", "active-red");
+  });
+  document.querySelectorAll(".node").forEach(n => {
+    n.classList.remove("active", "active-green", "active-amber", "active-red", "dimmed");
+  });
+
+  // Podświetlenie aktywnego węzła i krawędzi
+  const activeNodeEl = document.getElementById("node-" + step.activeNode);
+  if (activeNodeEl) activeNodeEl.classList.add(step.nodeTone || "active");
+
+  if (step.edge) {
+    const edgeEl = document.getElementById(step.edge);
+    if (edgeEl) edgeEl.classList.add(step.edgeTone || "active");
+  }
+
+  // Animacja pakietu
+  if (step.edge && step.packet) {
+    animatePacketAlong(step.edge, step.packet.text, step.packet.color);
+  } else {
+    el.packet.setAttribute("opacity", "0");
+  }
+
+  // Panel opisowy i kod
+  el.stepBadge.textContent = `Krok ${currentStepIdx + 1} z ${steps.length}`;
+  el.stepTitle.textContent = step.title;
+  el.stepDesc.textContent = step.desc;
+  el.stepTip.innerHTML = "<strong>Warto zapamiętać:</strong> " + step.tip;
+  el.codeFile.textContent = step.codeFile;
+  el.codeTag.textContent = step.codeTag;
+  el.codeBody.textContent = step.code;
+
+  // Kropki postępu i przyciski
+  el.stepDots.innerHTML = "";
+  steps.forEach((_, idx) => {
+    const dot = document.createElement("button");
+    dot.className = "step-dot" + (idx === currentStepIdx ? " current" : idx < currentStepIdx ? " done" : "");
+    dot.title = `Przejdź do kroku ${idx + 1}`;
+    dot.addEventListener("click", () => {
+      stopPlayback();
+      currentStepIdx = idx;
+      renderStep();
+    });
+    el.stepDots.appendChild(dot);
+  });
+
+  el.stepCounter.textContent = `Krok ${currentStepIdx + 1} z ${steps.length}`;
+  el.prevBtn.disabled = currentStepIdx === 0;
+  el.nextBtn.disabled = currentStepIdx === steps.length - 1;
+}
+
+function selectScene(sceneKey) {
+  if (!SCENES[sceneKey]) sceneKey = "lab4";
+  stopPlayback();
+  currentSceneKey = sceneKey;
+  currentVariantIdx = 0;
+  currentStepIdx = 0;
+
+  el.tabs.forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.scene === sceneKey);
+  });
+
+  renderSceneLabels();
+  renderVariants();
+  renderStep();
+}
+
+el.tabs.forEach(btn => {
+  btn.addEventListener("click", () => selectScene(btn.dataset.scene));
+});
+
+el.prevBtn.addEventListener("click", () => {
+  stopPlayback();
+  if (currentStepIdx > 0) {
+    currentStepIdx--;
+    renderStep();
+  }
+});
+
+el.nextBtn.addEventListener("click", () => {
+  stopPlayback();
+  const steps = getSteps();
+  if (currentStepIdx < steps.length - 1) {
+    currentStepIdx++;
+    renderStep();
+  }
+});
+
+el.resetBtn.addEventListener("click", () => {
+  stopPlayback();
+  currentStepIdx = 0;
+  renderStep();
+});
+
+el.playBtn.addEventListener("click", () => {
+  if (playTimer) {
+    stopPlayback();
+    return;
+  }
+  const steps = getSteps();
+  if (currentStepIdx >= steps.length - 1) {
+    currentStepIdx = 0;
+    renderStep();
+  }
+  el.playBtn.textContent = "⏸ Pauza";
+  playTimer = setInterval(() => {
+    const s = getSteps();
+    if (currentStepIdx < s.length - 1) {
+      currentStepIdx++;
+      renderStep();
+    } else {
+      stopPlayback();
+    }
+  }, 2600);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "BUTTON") return;
+  if (e.key === "ArrowRight") {
+    el.nextBtn.click();
+  } else if (e.key === "ArrowLeft") {
+    el.prevBtn.click();
+  } else if (e.key === " ") {
+    e.preventDefault();
+    el.playBtn.click();
+  }
+});
+
+// Odczyt parametru ?scene=lab4|lab5|lab6
+const params = new URLSearchParams(window.location.search);
+selectScene(params.get("scene") || "lab4");
+</script>
+</body>
+</html>

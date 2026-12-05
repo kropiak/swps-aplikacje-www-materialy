@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 5: HTML, CSS (Tailwind), szablony, formularz | Projektowanie aplikacji webowych</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reset.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/theme/white.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/github.css">
+  <link rel="stylesheet" href="assets/course.css">
+</head>
+<body>
+<div class="course-footer">Projektowanie aplikacji webowych · Lab 5</div>
+<div class="reveal"><div class="slides">
+
+<section>
+  <h1>Lab 5</h1>
+  <h3>Szablony Django, Tailwind CSS i formularze</h3>
+  <p><code>base.html</code> · Tailwind CDN · <code>messages</code> · <code>ModelForm</code> · <code>POST</code> i <code>csrf_token</code></p>
+  <p class="small">Projektowanie aplikacji webowych · SWPS 2026/27</p>
+</section>
+
+<section>
+  <h2>Gdzie jesteśmy?</h2>
+  <div class="card">✅ Lab 4: 4 modele + <code>seed</code> + <code>/admin/</code> + dwa pierwsze widoki i surowe szablony HTML</div>
+  <div class="card fragment">🎯 Dziś:
+    <strong>1.</strong> wspólny szablon <code>base.html</code> + wygląd w <strong>Tailwind CSS</strong> →
+    <strong>2.</strong> karta specjalisty i powiadomienia <code>messages</code> →
+    <strong>3.</strong> formularze <code>ModelForm</code> (rezerwacja wizyty i opinia)
+  </div>
+</section>
+
+<!-- ===================== CZĘŚĆ 1 ===================== -->
+<section>
+  <section data-background-color="#1f2a44">
+    <h2 style="color:white">Część 1</h2>
+    <h3 style="color:#cfc3ef">Dziedziczenie szablonów i Tailwind CSS</h3>
+  </section>
+
+  <section>
+    <h2>Dziedziczenie szablonów (DRY)</h2>
+    <p class="small">Zamiast kopiować <code>&lt;head&gt;</code>, nawigację i stopkę do każdego pliku:</p>
+    <div class="cols" style="align-items:center">
+      <div class="card">
+        <strong><code>base.html</code></strong>
+        <hr>
+        nawigacja · powiadomienia<br>
+        <code>{% block content %}{% endblock %}</code><br>
+        stopka
+      </div>
+      <div>← <code>{% extends %}</code></div>
+      <div class="card">
+        <strong><code>specialist_list.html</code></strong><br>
+        <strong><code>specialist_detail.html</code></strong><br>
+        <strong><code>book_appointment.html</code></strong>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Tailwind CSS w 60 sekund</h2>
+    <p class="small">Gotowe klasy narzędziowe (<em>utility-first</em>) bezpośrednio w atrybucie <code>class="..."</code>:</p>
+    <table>
+      <tr><th>Klasa</th><th>Co robi?</th></tr>
+      <tr><td><code>max-w-4xl mx-auto px-4</code></td><td>wyśrodkowany kontener o czytelnej szerokości</td></tr>
+      <tr><td><code>bg-slate-50</code>, <code>bg-white</code>, <code>bg-indigo-600</code></td><td>kolor tła</td></tr>
+      <tr><td><code>rounded-xl border border-slate-200 p-5 shadow-sm</code></td><td>karta z zaokrąglonymi rogami, ramką i cieniem</td></tr>
+      <tr><td><code>grid gap-4 md:grid-cols-2</code></td><td>siatka 2 kolumn na szerszych ekranach</td></tr>
+      <tr><td><code>flex items-center justify-between</code></td><td>elementy w jednym wierszu po obu stronach</td></tr>
+    </table>
+    <p class="fragment small">Podłączenie w <code>base.html</code>: <code>&lt;script src="https://cdn.tailwindcss.com"&gt;&lt;/script&gt;</code></p>
+  </section>
+
+  <section>
+    <h2>Szablon <code>base.html</code></h2>
+<pre><code class="language-html" data-trim data-line-numbers="1-8|18-27">
+&lt;!doctype html&gt;
+&lt;html lang="pl"&gt;
+&lt;head&gt;
+  &lt;meta charset="utf-8"&gt;
+  &lt;title&gt;{% block title %}Konsultacje{% endblock %}&lt;/title&gt;
+  &lt;script src="https://cdn.tailwindcss.com"&gt;&lt;/script&gt;
+&lt;/head&gt;
+&lt;body class="min-h-screen bg-slate-50 text-slate-800 flex flex-col"&gt;
+  &lt;header class="bg-white border-b border-slate-200"&gt;
+    &lt;!-- pasek nawigacji --&gt;
+  &lt;/header&gt;
+
+  &lt;main class="max-w-4xl w-full mx-auto px-4 py-8 flex-1"&gt;
+    {% if messages %}
+      {% for message in messages %}
+        &lt;div class="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"&gt;
+          {{ message }}
+        &lt;/div&gt;
+      {% endfor %}
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  &lt;/main&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre>
+  </section>
+
+  <section>
+    <h2>Filtrowanie listy przez <code>request.GET</code></h2>
+    <p class="small">Adres: <code>/?mode=online</code></p>
+<pre><code class="language-python" data-trim>
+def specialist_list(request: HttpRequest) -> HttpResponse:
+    specialists = Specialist.objects.prefetch_related("specializations").all()
+    selected_mode = request.GET.get("mode", "")
+    if selected_mode in {"online", "stacjonarnie", "hybrydowo"}:
+        specialists = specialists.filter(mode=selected_mode)
+    return render(
+        request,
+        "booking/specialist_list.html",
+        {"specialists": specialists, "selected_mode": selected_mode},
+    )
+</code></pre>
+    <p class="fragment small">W szablonie używamy też filtrów Django, np. <code>{{ specialist.bio|truncatewords:18 }}</code></p>
+  </section>
+</section>
+
+<!-- ===================== CZĘŚĆ 2 ===================== -->
+<section>
+  <section data-background-color="#1f2a44">
+    <h2 style="color:white">Część 2</h2>
+    <h3 style="color:#cfc3ef">Widok szczegółów specjalisty i <code>messages</code></h3>
+  </section>
+
+  <section>
+    <h2>Karta specjalisty (<code>specialist_detail.html</code>)</h2>
+    <ul>
+      <li>Dziedziczy po <code>booking/base.html</code></li>
+      <li>Formatowanie polskich dat filtrem <code>|date:"d.m.Y (l), H:i"</code> (np. <em>15.11.2026 (niedziela), 10:00</em>)</li>
+      <li>Liczba opinii filtrem <code>{{ reviews|length }}</code></li>
+      <li>Zielony przycisk <strong>Zarezerwuj</strong> przy każdym wolnym terminie</li>
+    </ul>
+  </section>
+</section>
+
+<!-- ===================== CZĘŚĆ 3 ===================== -->
+<section>
+  <section data-background-color="#1f2a44">
+    <h2 style="color:white">Część 3</h2>
+    <h3 style="color:#cfc3ef">Formularze <code>ModelForm</code>: rezerwacja i opinia</h3>
+  </section>
+
+  <section>
+    <h2>Cykl życia formularza (Post / Redirect / Get)</h2>
+    <ol>
+      <li class="fragment"><strong><code>GET</code></strong> → użytkownik otwiera stronę, Django wyświetla pusty formularz</li>
+      <li class="fragment"><strong><code>POST</code></strong> (+ <code>{% csrf_token %}</code>) → użytkownik wysyła wypełniony formularz</li>
+      <li class="fragment"><strong><code>form.is_valid()</code></strong>:
+        <ul>
+          <li>❌ są błędy → Django ponownie wyświetla formularz z opisem błędów</li>
+          <li>✅ dane poprawne → <code>form.save()</code> + <code>messages.success(...)</code> + <strong><code>redirect(...)</code></strong></li>
+        </ul>
+      </li>
+    </ol>
+    <div class="card warn fragment small">Dlaczego na końcu robimy <code>redirect()</code>? Żeby odświeżenie strony klawiszem <strong>F5</strong> nie wysłało formularza drugi raz!</div>
+  </section>
+
+  <section>
+    <h2><code>booking/forms.py</code> (<code>ModelForm</code>)</h2>
+<pre><code class="language-python" data-trim data-line-numbers="1-11|13-17|20-32">
+class BookingForm(forms.ModelForm):
+    class Meta:
+        model = Appointment
+        fields = ["patient_name", "patient_email", "notes"]
+        labels = {
+            "patient_name": "Imię i nazwisko pacjenta",
+            "patient_email": "Adres e-mail",
+            "notes": "Dodatkowe informacje (opcjonalnie)",
+        }
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["patient_name"].required = True
+        self.fields["patient_email"].required = True
+
+
+class ReviewForm(forms.ModelForm):
+    class Meta:
+        model = Review
+        fields = ["author_name", "rating", "comment"]
+
+    def clean_rating(self) -> int:
+        rating = self.cleaned_data["rating"]
+        if not 1 <= rating <= 5:
+            raise forms.ValidationError("Ocena musi być liczbą od 1 do 5.")
+        return rating
+</code></pre>
+  </section>
+
+  <section>
+    <h2>Obsługa rezerwacji w <code>booking/views.py</code></h2>
+<pre><code class="language-python" data-trim data-line-numbers="1-2|4-16|17-18">
+def book_appointment(request: HttpRequest, pk: int) -> HttpResponse:
+    appointment = get_object_or_404(Appointment, pk=pk, status="free")
+
+    if request.method == "POST":
+        form = BookingForm(request.POST, instance=appointment)
+        if form.is_valid():
+            booked = form.save(commit=False)
+            booked.status = "booked"
+            booked.save()
+            termin = booked.starts_at.strftime("%Y-%m-%d %H:%M")
+            messages.success(
+                request,
+                f"Wizyta u specjalisty {booked.specialist} ({termin}) została zarezerwowana!",
+            )
+            return redirect("booking:specialist_detail", pk=booked.specialist.pk)
+    else:
+        form = BookingForm(instance=appointment)
+
+    return render(request, "booking/book_appointment.html", {...})
+</code></pre>
+    <p class="fragment small"><code>commit=False</code> pozwala ustawić <code>booked.status = "booked"</code> (lub <code>review.specialist = specialist</code>) przed zapisem do bazy!</p>
+  </section>
+</section>
+
+<section>
+  <h2>Podsumowanie Lab 5</h2>
+  <ul>
+    <li>✅ szablon bazowy <code>base.html</code> (<code>{% extends %}</code>, <code>{% block %}</code>) i Tailwind CSS</li>
+    <li>✅ filtrowanie listy przez <code>request.GET</code> i formatowanie dat/tekstu filtrami</li>
+    <li>✅ powiadomienia <code>django.contrib.messages</code></li>
+    <li>✅ dwa formularze <code>ModelForm</code> (rezerwacja wizyty i dodanie opinii) z <code>POST</code>, <code>{% csrf_token %}</code> i <code>redirect</code></li>
+  </ul>
+  <div class="card">📚 Zadania: <code>labs/lab-05/zadania.md</code><br>🎯 Część B: <code>base.html</code> + Tailwind + min. 1 działający formularz zapisu danych we <strong>własnym projekcie</strong></div>
+</section>
+
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/notes/notes.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/highlight.js"></script>
+<script>
+  Reveal.initialize({
+    hash: true,
+    slideNumber: 'c/t',
+    width: 1280,
+    height: 760,
+    plugins: [RevealHighlight, RevealNotes]
+  });
+</script>
+</body>
+</html>
