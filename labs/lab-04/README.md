@@ -7,6 +7,7 @@ wygodny panel `/admin/` z wyszukiwarką, filtrami i tabelami podrzędnymi oraz d
 
 **Kod po labie:** gałąź [`lab-04`](https://github.com/kropiak/swps-aplikacje-www-labs/tree/lab-04)
 **Slajdy:** [lab-04](https://kropiak.github.io/swps-aplikacje-www-materialy/slides/lab-04.html)
+**Animacja przepływu żądania:** [GET i architektura MVT](https://kropiak.github.io/swps-aplikacje-www-materialy/animations/request-flow.html?scene=lab4)
 **Ściągawki:** [django](../../sciagawki/django.md) · [git](../../sciagawki/git.md)
 
 | Część | Czas | Temat |
