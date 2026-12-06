@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 6: REST API (DRF), OpenAPI i Swagger UI | Projektowanie aplikacji webowych</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reset.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/theme/white.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/github.css">
+  <link rel="stylesheet" href="assets/course.css">
+</head>
+<body>
+<div class="course-footer">Projektowanie aplikacji webowych · Lab 6</div>
+<div class="reveal"><div class="slides">
+
+<section>
+  <h1>Lab 6</h1>
+  <h3>REST API: Django REST Framework, OpenAPI i Swagger UI</h3>
+  <p>JSON · <code>ModelSerializer</code> · <code>generics</code> · <code>PATCH</code> · <code>drf-spectacular</code> · <code>/api/docs/</code></p>
+  <p class="small">Projektowanie aplikacji webowych · SWPS 2026/27</p>
+</section>
+
+<section>
+  <h2>Gdzie jesteśmy?</h2>
+  <div class="card">✅ Lab 5: szablony HTML (<code>base.html</code> + Tailwind CSS) i formularze <code>ModelForm</code> dla ludzi w przeglądarce</div>
+  <div class="card fragment">🎯 Dziś:
+    <strong>1.</strong> REST API i JSON + instalacja DRF i pierwsze serializery →
+    <strong>2.</strong> endpointy terminów, filtry i rezerwacja przez <code>PATCH</code> →
+    <strong>3.</strong> dokumentacja OpenAPI (<code>drf-spectacular</code>) i interaktywny Swagger UI (<code>/api/docs/</code>)
+  </div>
+</section>
+
+<!-- ===================== CZĘŚĆ 1 ===================== -->
+<section>
+  <section data-background-color="#1f2a44">
+    <h2 style="color:white">Część 1</h2>
+    <h3 style="color:#cfc3ef">REST API, JSON i pierwsze endpointy w DRF</h3>
+  </section>
+
+  <section>
+    <h2>HTML dla ludzi vs JSON dla programów</h2>
+    <div class="cols">
+      <div class="card">
+        <strong>Warstwa HTML (Lab 5)</strong>
+        <p class="small"><code>GET /specialists/1/</code> → gotowa strona z kolorami i kartami dla przeglądarki</p>
+      </div>
+      <div class="card">
+        <strong>REST API / JSON (Lab 6)</strong>
+        <p class="small"><code>GET /api/specialists/1/</code> → czyste dane dla aplikacji mobilnej, Reacta lub skryptu</p>
+      </div>
+    </div>
+    <table class="fragment">
+      <tr><th>Metoda</th><th>Znaczenie</th><th>Typowy kod</th></tr>
+      <tr><td><code>GET</code></td><td>odczyt listy lub szczegółów zasobu</td><td><code>200 OK</code> / <code>404 Not Found</code></td></tr>
+      <tr><td><code>POST</code></td><td>utworzenie nowego zasobu</td><td><code>201 Created</code> / <code>400 Bad Request</code></td></tr>
+      <tr><td><code>PATCH</code></td><td>częściowa aktualizacja zasobu</td><td><code>200 OK</code> / <code>400</code> / <code>404</code></td></tr>
+      <tr><td><code>DELETE</code></td><td>usunięcie zasobu</td><td><code>204 No Content</code></td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Instalacja Django REST Framework</h2>
+<pre><code class="language-bash" data-trim>
+pip install djangorestframework
+pip freeze > requirements.txt
+</code></pre>
+    <p class="small">W <code>config/settings.py</code> dopisujemy <code>'rest_framework'</code> do <code>INSTALLED_APPS</code>:</p>
+<pre><code class="language-python" data-trim>
+INSTALLED_APPS = [
+    # ...
+    'rest_framework',
+    'booking',
+]
+</code></pre>
+  </section>
+
+  <section>
+    <h2>Serializer = <code>ModelForm</code> dla JSON</h2>
+    <p class="small"><code>booking/serializers.py</code>: zamienia model Django na JSON i waliduje dane wejściowe</p>
+<pre><code class="language-python" data-trim data-line-numbers="1-8|10-25">
+class SpecializationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Specialization
+        fields = ["id", "name"]
+
+
+class SpecialistSerializer(serializers.ModelSerializer):
+    mode_display = serializers.CharField(source="get_mode_display", read_only=True)
+    specializations = SpecializationSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Specialist
+        fields = [
+            "id", "first_name", "last_name", "bio",
+            "mode", "mode_display", "price", "specializations",
+        ]
+</code></pre>
+  </section>
+
+  <section>
+    <h2>Widoki <code>generics</code> i trasy <code>/api/</code></h2>
+<pre><code class="language-python" data-trim>
+# booking/api_views.py
+class SpecialistListAPIView(generics.ListAPIView):
+    serializer_class = SpecialistSerializer
+
+    def get_queryset(self):
+        queryset = Specialist.objects.prefetch_related("specializations").all()
+        mode = self.request.query_params.get("mode")
+        if mode in {"online", "stacjonarnie", "hybrydowo"}:
+            queryset = queryset.filter(mode=mode)
+        return queryset
+
+
+class SpecialistDetailAPIView(generics.RetrieveAPIView):
+    queryset = Specialist.objects.prefetch_related("specializations").all()
+    serializer_class = SpecialistSerializer
+</code></pre>
+    <div class="check fragment">✅ Punkt kontrolny 1: <code>/api/specialists/</code>, <code>?mode=online</code> i <code>/api/specialists/1/</code> działają w Browsable API!</div>
+  </section>
+</section>
+
+<!-- ===================== CZĘŚĆ 2 ===================== -->
+<section>
+  <section data-background-color="#1f2a44">
+    <h2 style="color:white">Część 2</h2>
+    <h3 style="color:#cfc3ef">Terminy, filtrowanie i rezerwacja przez <code>PATCH</code></h3>
+  </section>
+
+  <section>
+    <h2>Dwa serializery dla <code>Appointment</code></h2>
+    <div class="cols">
+      <div class="card">
+        <strong><code>AppointmentSerializer</code> (odczyt)</strong>
+        <p class="small">Zwraca listę terminów — <strong>świadomie pomija <code>patient_email</code></strong>, żeby nie ujawniać prywatnych adresów e-mail!</p>
+      </div>
+      <div class="card">
+        <strong><code>AppointmentBookSerializer</code> (zapis)</strong>
+        <p class="small">Przyjmuje <code>patient_name</code>, <code>patient_email</code> i <code>notes</code>. Pola <code>id</code>, <code>specialist</code>, <code>starts_at</code>, <code>status</code> są <code>read_only</code>.</p>
+      </div>
+    </div>
+    <div class="warn fragment">⚠️ <code>PATCH</code> oznacza częściową aktualizację (<code>partial=True</code>), więc w metodzie <code>validate()</code> pilnujemy, aby puste <code>{}</code> zwracało <code>400 Bad Request</code>.</div>
+  </section>
+
+  <section>
+    <h2>Filtrowanie terminów i blokada podwójnej rezerwacji</h2>
+<pre><code class="language-python" data-trim data-line-numbers="1-14|16-22">
+class AppointmentListAPIView(generics.ListAPIView):
+    serializer_class = AppointmentSerializer
+
+    def get_queryset(self):
+        queryset = Appointment.objects.select_related("specialist").order_by("starts_at")
+        status = self.request.query_params.get("status")
+        if status in {"free", "booked", "cancelled"}:
+            queryset = queryset.filter(status=status)
+        specialist_id = self.request.query_params.get("specialist")
+        if specialist_id and specialist_id.isdigit():
+            queryset = queryset.filter(specialist_id=int(specialist_id))
+        return queryset
+
+
+class AppointmentBookAPIView(generics.UpdateAPIView):
+    queryset = Appointment.objects.filter(status="free")
+    serializer_class = AppointmentBookSerializer
+    http_method_names = ["patch"]
+
+    def perform_update(self, serializer):
+        serializer.save(status="booked")
+</code></pre>
+    <div class="check fragment">✅ Punkt kontrolny 2: pierwszy <code>PATCH</code> rezerwuje (<code>200 OK</code>), drugi na ten sam termin zwraca <code>404 Not Found</code>!</div>
+  </section>
+</section>
+
+<!-- ===================== CZĘŚĆ 3 ===================== -->
+<section>
+  <section data-background-color="#1f2a44">
+    <h2 style="color:white">Część 3</h2>
+    <h3 style="color:#cfc3ef">OpenAPI (<code>drf-spectacular</code>) i Swagger UI</h3>
+  </section>
+
+  <section>
+    <h2>Dokumentacja, która nie starzeje się w Wordzie</h2>
+    <p class="small"><code>pip install drf-spectacular</code> → dopisz <code>'drf_spectacular'</code> do <code>INSTALLED_APPS</code>:</p>
+<pre><code class="language-python" data-trim>
+# config/settings.py
+REST_FRAMEWORK = {
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Konsultacje psychologiczne API',
+    'VERSION': '1.0.0',
+}
+</code></pre>
+<pre><code class="language-python" data-trim>
+# config/urls.py
+path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+</code></pre>
+  </section>
+
+  <section>
+    <h2>Opis filtrów przez <code>@extend_schema</code></h2>
+<pre><code class="language-python" data-trim>
+@extend_schema(
+    summary="Lista terminów wizyt",
+    parameters=[
+        OpenApiParameter(
+            name="status",
+            type=str,
+            enum=["free", "booked", "cancelled"],
+            description="Filtr po statusie terminu.",
+        ),
+        OpenApiParameter(
+            name="specialist",
+            type=int,
+            description="Filtr po ID specjalisty.",
+        ),
+    ],
+)
+class AppointmentListAPIView(generics.ListAPIView):
+    ...
+</code></pre>
+    <div class="check fragment">✅ Punkt kontrolny 3: w <code>/api/docs/</code> działają listy rozwijane filtrów i rezerwacja przez <em>Try it out</em>!</div>
+  </section>
+</section>
+
+<section>
+  <h2>Podsumowanie Lab 6</h2>
+  <ul>
+    <li>✅ REST API (JSON, metody <code>GET</code>/<code>POST</code>/<code>PATCH</code>/<code>DELETE</code>, kody HTTP)</li>
+    <li>✅ <code>djangorestframework</code>: serializery z zagnieżdżeniem i ochroną pola <code>patient_email</code></li>
+    <li>✅ endpointy <code>/api/specialists/</code>, <code>/api/appointments/</code> (filtry) i <code>PATCH .../book/</code></li>
+    <li>✅ <code>drf-spectacular</code>: schemat <code>/api/schema/</code> i interaktywny Swagger UI <code>/api/docs/</code></li>
+  </ul>
+  <div class="card">📚 Zadania: <code>labs/lab-06/zadania.md</code><br>🎯 Część B (15 pkt): DRF + <code>drf-spectacular</code>, min. 2 endpointy (odczyt + zapis) i działający <code>/api/docs/</code> we <strong>własnym projekcie</strong></div>
+</section>
+
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/notes/notes.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/highlight.js"></script>
+<script>
+  Reveal.initialize({
+    hash: true,
+    slideNumber: 'c/t',
+    width: 1280,
+    height: 760,
+    plugins: [RevealHighlight, RevealNotes]
+  });
+</script>
+</body>
+</html>
